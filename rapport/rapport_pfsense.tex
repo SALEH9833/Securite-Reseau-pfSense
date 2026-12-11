@@ -1,0 +1,314 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{geometry}
+\geometry{top=2.5cm, bottom=2.5cm, left=2.5cm, right=2.5cm}
+\usepackage{graphicx}
+\graphicspath{{images/}}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    urlcolor=cyan,
+    citecolor=black
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\rhead{\textit{Securite Reseau Perimetrique avec pfSense}}
+\lhead{\textit{Rapport de Projet}}
+\cfoot{\thepage}
+
+\begin{document}
+
+% ================= PAGE DE GARDE =================
+\begin{titlepage}
+    \centering
+    % Logo agrandi placé tout en haut
+    \IfFileExists{images/logo.png}{%
+        \includegraphics[width=0.55\textwidth]{images/logo.png}\par\vspace{0.8cm}
+    }{%
+        \framebox[0.55\textwidth]{\rule{0pt}{3cm} \textbf{[ Logo EST Safi ]}}\par\vspace{0.8cm}
+    }
+    
+    {\scshape\Large\bfseries Universite Cadi Ayyad \par}
+    \vspace{0.2cm}
+    {\scshape\large\bfseries Ecole Superieure de Technologie de Safi \par}
+    \vspace{0.2cm}
+    {\scshape\normalsize Departement Genie Informatique \par}
+    \vspace{1cm}
+    
+    \rule{\linewidth}{0.6mm} \\[0.4cm]
+    {\huge\bfseries Securite Reseau Perimetrique avec pfSense \\[0.3em]}
+    {\large\textit{Deploiement, Filtrage SPI, Audit et Blocage Applicatif (TikTok / WhatsApp)}} \\[0.2cm]
+    \rule{\linewidth}{0.6mm} \\[1.5cm]
+    
+    \begin{minipage}{0.48\textwidth}
+        \begin{flushleft} \large
+            \textbf{Realise par :}\\
+            Saleh Mamahat Saleh\\
+            \textit{Filiere : Bachelor en Technologie}\\
+            \textit{Option : Ingenierie des Systemes d'Information et Reseaux (ISIR)}
+        \end{flushleft}
+    \end{minipage}
+    \hfill
+    \begin{minipage}{0.48\textwidth}
+        \begin{flushright} \large
+            \textbf{Encadre par :}\\
+            Pr. [Nom de l'Enseignant]\\
+            \textit{Module : Securite Reseau}
+        \end{flushright}
+    \end{minipage}
+    
+    \vfill
+    {\large Safi, Maroc \par}
+    {\large Annee Universitaire : 2025 - 2026 \par}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+\section{Introduction et Objectifs du Theme}
+
+\subsection{Contexte de la Securite Perimetrique}
+Dans toute architecture reseau d'entreprise, la securite perimetrique constitue le rempart indispensable contre les menaces externes tout en assurant la conformite des usages internes. Un routeur standard ne permet pas d'etablir une politique de securite granulaire. L'implementation d'un pare-feu dedie a inspection d'etats (Stateful Packet Inspection - SPI) combine a un resolveur DNS d'entreprise permet d'assurer :
+\begin{itemize}
+    \item La separation physique et logique des flux (WAN, LAN).
+    \item Le controle rigoureux des protocoles de diagnostic (filtrage ICMP).
+    \item L'audit et la journalisation en temps reel de tous les paquets rejetes.
+    \item La regulation des usages non productifs ou a risque (blocage cible des reseaux sociaux et messageries comme TikTok et WhatsApp).
+\end{itemize}
+
+\subsection{Objectifs Operationnels du Projet}
+L'objectif central de ce laboratoire est de deployer et de valider en conditions reelles la solution pare-feu pfSense CE (Community Edition 2.7.2) sous l'hyperviseur Oracle VM VirtualBox :
+\begin{enumerate}
+    \item Installer et dimensionner la passerelle pfSense sous FreeBSD 64-bit.
+    \item Interconnecter un poste client interne sous Linux Mint XFCE dans un reseau isole.
+    \item Valider les services d'infrastructure de base (DHCP, Unbound DNS, Outbound NAT).
+    \item Implementer et auditer une regle de rejet de protocole au niveau couche reseau (blocage du ping ICMP).
+    \item Mettre en oeuvre une technique de neutralisation applicative par empoisonnement DNS controle (DNS Sinkholing) pour bloquer TikTok et WhatsApp sans interrompre l'acces au reste du Web.
+\end{enumerate}
+
+---
+
+\section{Architecture Technique du Laboratoire}
+
+Le banc de test a ete configure au sein d'Oracle VM VirtualBox sur une station de travail dotee d'un processeur Intel Core i7 13e generation.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Machine Virtuelle} & \textbf{OS Invite} & \textbf{Allocation Materielle} & \textbf{Role / Configuration IP} \\ \midrule
+\textbf{pfSense-FW} & FreeBSD 64-bit & 3072 Mo RAM / 2 vCPU & Passerelle et Pare-feu \\
+-- \textit{Interface WAN (em0)} & -- & -- & \texttt{10.0.2.15/24} (NAT VirtualBox) \\
+-- \textit{Interface LAN (em1)} & -- & -- & \texttt{192.168.1.1/24} (Passerelle statique) \\
+\textbf{Client-Mint} & Linux Mint 22 XFCE & 2048 Mo RAM / 2 vCPU & Station cliente LAN (\texttt{192.168.1.100}) \\ \bottomrule
+\end{tabular}
+\caption{Specifications du banc d'essai virtuel}
+\end{table}
+
+---
+
+\section{Deploiement et Mise en Service Initiale (Captures 1 a 6)}
+
+\subsection{Creation et Raccordement Virtuel de la VM pfSense}
+La machine virtuelle pfSense a ete creee sous FreeBSD 64-bit avec 3 Go de memoire vive. Deux adaptateurs reseau ont ete assignes : l'adaptateur 1 en mode NAT (WAN) et l'adaptateur 2 en mode Reseau interne (LAN\_pfSense).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{1_creation_vm_pfsense.png}
+    \caption{Caracteristiques materielles de la machine virtuelle pfSense}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{2_reseau_pfsense.png}
+    \caption{Configuration du commutateur interne virtuel LAN\_pfSense}
+\end{figure}
+
+\subsection{Installation du Systeme et Attributions des Interfaces}
+L'image ISO pfSense-CE-2.7.2-RELEASE-amd64.iso a ete amorcee pour un partitionnement BIOS standard (UFS) sur le disque dur virtuel ada0. A l'issue du redemarrage, la console atteste de la bonne affectation : WAN (em0) en 10.0.2.15 et LAN (em1) en 192.168.1.1.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{3_installation_pfsense.png}
+    \caption{Installation des fichiers du systeme pfSense sur disque dur}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{4_console_pfsense.png}
+    \caption{Console systeme pfSense : Adressage WAN et LAN valide}
+\end{figure}
+
+\subsection{Raccordement du Client et Acces d'Administration}
+La station Client-Mint a ete reliee au meme commutateur virtuel interne (LAN\_pfSense) et a recu automatiquement son adresse IP par le serveur DHCP de pfSense. L'acces a la WebGUI securisee en HTTPS a ete ouvert avec succes.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{5_reseau_client_mint.png}
+    \caption{Raccordement reseau de la VM cliente sur le segment LAN}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{6_login_pfsense.png}
+    \caption{Mire d'authentification WebGUI de pfSense}
+\end{figure}
+
+---
+
+\section{Supervision et Validation des Flux de Base (Captures 7 a 8)}
+
+L'assistant de configuration initiale a permis de renseigner les serveurs DNS publics amont (1.1.1.1 et 8.8.8.8) et de desactiver les filtres RFC1918 et Bogon sur le WAN. 
+
+Les captures d'ecran ci-apres presentent le tableau de bord consolide, demontrant une charge systeme minime (11 \% de RAM consommee et 15 \% de charge processeur).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{7.0_dashboard_pfsense.png}
+    \caption{Tableau de bord pfSense : Vue generale, etat des interfaces et services}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]
+    {7_dashboard_pfsense.png}
+    \caption{Tableau de bord pfSense : Mesures de charge processeur, memoire et stockage}
+\end{figure}
+
+\subsection{Validation de la Connectivite Internet}
+Le chargement complet de la page Google confirme l'operationalite du moteur de routage NAT et de la resolution DNS pour les machines clientes.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{8_test_acces_internet_ok.png}
+    \caption{Validation de la connectivite Internet a travers le pare-feu}
+\end{figure}
+
+---
+
+\section{Atelier 1 : Politique de Securite et Filtrage ICMP (Captures 9 a 12)}
+
+\subsection{Test Initial et Implementation du Blocage}
+Initialement, les requetes ICMP (Ping) vers 8.8.8.8 traversent le pare-feu sans encombre.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.7\textwidth]{9_ping_avant_blocage.png}
+    \caption{Emission ICMP fluide avant l'application de la politique}
+\end{figure}
+
+Une regle stricte a ensuite ete inseree dans Firewall > Rules > LAN avec l'action Block, sur le protocole ICMP, avec journalisation activee. La regle a ete imperativement positionnee en 2e ligne, au-dessus de la regle generale Default allow LAN to any rule, afin d'obeir a la logique du premier paquet concordant (First Match).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{10_regle_firewall_bloquer_ping.png}
+    \caption{Tableau de filtrage du LAN : Priorisation de la regle d'interdiction ICMP}
+\end{figure}
+
+\subsection{Gestion de la Table d'Etats et Audit dans les Logs}
+Apres reinitialisation de la memoire d'etat (Diagnostics > States > Reset States), la station cliente enregistre un taux d'echec absolu : 100\% packet loss.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.7\textwidth]{11_ping_apres_blocage_echec.png}
+    \caption{Validation experimentale : 100\% de paquets perdus suite au blocage}
+\end{figure}
+
+L'audit des evenements de securite dans Status > System Logs > Firewall confirme que pfSense intercepte et rejette chaque paquet emis par le client 192.168.1.100 vers 8.8.8.8.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{12_logs_firewall_blocage_icmp.png}
+    \caption{Audit forensique : Journalisation des rejets ICMP en temps reel}
+\end{figure}
+
+---
+
+\section{Atelier 2 : Blocage Applicatif de TikTok et WhatsApp (Captures 13 a 16)}
+
+\subsection{Problematique du Filtrage Applicatif Web Moderne}
+Les plateformes telles que TikTok et WhatsApp Web operent sur les protocoles securises standards HTTP/HTTPS (ports TCP 80 et 443). Une fermeture de ces ports au niveau couche 4 isolerait totalement le client du reseau mondial. 
+
+La methode la plus elegante et efficace consiste a deployer une technique d'empoisonnement DNS controle (DNS Sinkholing) directement au niveau du service Unbound DNS Resolver de pfSense.
+
+\subsection{Verification Preliminaire de l'Acces}
+Avant l'application des restrictions, le service TikTok est parfaitement joignable et fonctionnel depuis la station de travail.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{13_tiktok_accessible_avant_blocage.png}
+    \caption{Acces initial au service TikTok avant filtrage}
+\end{figure}
+
+\subsection{Configuration des Redirections DNS (Host Overrides)}
+Dans le menu Services > DNS Resolver > General Settings, au sein de la section Host Overrides, trois enregistrements d'autorite locale ont ete crees pour forcer la redirection des requetes vers l'adresse de bouclage local (127.0.0.1) :
+\begin{itemize}
+    \item \texttt{www.tiktok.com} $\rightarrow$ \texttt{127.0.0.1}
+    \item \texttt{tiktok.com} $\rightarrow$ \texttt{127.0.0.1}
+    \item \texttt{web.whatsapp.com} $\rightarrow$ \texttt{127.0.0.1}
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{14_pfsense_dns_overrides_tiktok_whatsapp.png}
+    \caption{Configuration des Host Overrides pour TikTok et WhatsApp dans pfSense}
+\end{figure}
+
+\subsection{Preuve Technique et Resultat Navigateur}
+Une interrogation DNS directe via l'outil systeme nslookup depuis le poste Linux atteste de la neutralisation :
+\begin{lstlisting}[language=bash]
+mint@mint:~$ nslookup www.tiktok.com
+Server:   127.0.0.53
+Address:  127.0.0.53#53
+
+Non-authoritative answer:
+Name:     www.tiktok.com
+Address:  127.0.0.1
+
+mint@mint:~$ nslookup web.whatsapp.com
+Server:   127.0.0.53
+Address:  127.0.0.53#53
+
+Non-authoritative answer:
+Name:     web.whatsapp.com
+Address:  127.0.0.1
+\end{lstlisting}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{15_nslookup_tiktok_redirige_127_0_0_1.png}
+    \caption{Preuve technique : nslookup confirmant la resolution en 127.0.0.1}
+\end{figure}
+
+Lorsqu'un utilisateur tente d'ouvrir la page dans Firefox, la tentative de connexion echoue instantanement avec l'erreur Unable to connect, tandis que la navigation vers les autres services legitimes (Google, Wikipedia) reste pleinement operationnelle.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{16_tiktok_bloque_succes.png}
+    \caption{Preuve visuelle : TikTok neutralise sur le navigateur du client}
+\end{figure}
+
+---
+
+\section{Conclusion}
+Ce travail pratique a permis de mettre en oeuvre l'ensemble de la chaine de securite perimetrique offerte par pfSense 2.7.2 :
+\begin{itemize}
+    \item Deploiement systeme robuste et segmentation d'architecture sous hyperviseur.
+    \item Maitrise de la priorisation des regles de filtrage SPI et gestion de la table d'etats.
+    \item Capacite d'audit, de tracabilite et d'analyse dans les journaux systeme.
+    \item Controle applicatif avance neutralisant avec succes des services a fort trafic (TikTok, WhatsApp) par DNS Sinkholing.
+\end{itemize}
+L'ensemble des objectifs academiques et techniques fixes par le cahier des charges est ainsi pleinement atteint.
+
+\end{document}

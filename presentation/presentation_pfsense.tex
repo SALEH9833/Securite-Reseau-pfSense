@@ -1,0 +1,182 @@
+\documentclass[10pt,aspectratio=169]{beamer}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{graphicx}
+\graphicspath{{images/}}
+\usepackage{booktabs}
+
+\usetheme{Madrid}
+\usecolortheme{beaver}
+\title[Securite Reseau avec pfSense]{Securite Reseau Perimetrique avec pfSense}
+\subtitle{Deploiement, Filtrage SPI, Audit et Blocage Applicatif (TikTok / WhatsApp)}
+\author[Saleh M. Saleh]{Presente par : \textbf{Saleh Mamahat Saleh}\\[0.3em] Encadre par : \textbf{Pr. [Nom de l'Enseignant]}}
+\institute[EST Safi]{Departement Genie Informatique\\ Bachelor en Technologie : Ingenierie des Systemes d'Information et Reseaux (ISIR)\\ Ecole Superieure de Technologie de Safi - Maroc}
+\date{\today}
+
+\begin{document}
+
+% Slide 1 : Titre avec Logo agrandi tout en haut
+\begin{frame}[plain]
+    \centering
+    \IfFileExists{images/logo.png}{%
+        \includegraphics[height=2.0cm]{images/logo.png}\par\vspace{0.3cm}
+    }{%
+        \fbox{\rule{0pt}{1.2cm} \textbf{Logo EST Safi}}\par\vspace{0.3cm}
+    }
+    \titlepage
+\end{frame}
+
+% Slide 2 : Sommaire
+\begin{frame}{Sommaire}
+    \tableofcontents
+\end{frame}
+
+\section{Introduction et Problematique}
+
+% Slide 3 : Contexte
+\begin{frame}{Problematique : Pourquoi un Pare-feu Dedie ?}
+    \begin{itemize}
+        \item \textbf{Limites des equipements basiques :} Pas de segmentation, regles non granulaires, absence de visibilite sur les incidents.
+        \item \textbf{Les piliers d'un pare-feu moderne (SPI - Stateful Packet Inspection) :}
+        \begin{itemize}
+            \item Isolation stricte des segments (WAN / LAN).
+            \item Memorisation dynamique des flux dans une table d'etats (State Table).
+            \item Tracabilite integrale dans les journaux systeme.
+            \item Controle d'acces applicatif (regulation des flux non autorises).
+        \end{itemize}
+        \item \textbf{Choix de la solution :} pfSense CE 2.7.2 (base FreeBSD durcie, moteur pf).
+    \end{itemize}
+\end{frame}
+
+\section{Architecture Technique du Banc d'Essai}
+
+% Slide 4 : Architecture
+\begin{frame}{Topologie et Deploiement Virtualise}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \textbf{Specifications du Laboratoire :}
+        \begin{itemize}
+            \item \textbf{Hyperviseur :} Oracle VirtualBox (Hote Intel i7, 16 Go RAM).
+            \item \textbf{VM pfSense-FW :}
+            \begin{itemize}
+                \item WAN : 10.0.2.15 (NAT VirtualBox).
+                \item LAN : 192.168.1.1 (Reseau interne).
+            \end{itemize}
+            \item \textbf{VM Client-Mint :}
+            \begin{itemize}
+                \item Linux Mint XFCE (192.168.1.100).
+            \end{itemize}
+        \end{itemize}
+        \column{0.5\textwidth}
+        \begin{figure}
+            \includegraphics[width=\textwidth]{4_console_pfsense.png}
+            \caption{Attribution des interfaces en console}
+        \end{figure}
+    \end{columns}
+\end{frame}
+
+\section{Supervision Generale de la Passerelle}
+
+% Slide 5 : Dashboard
+\begin{frame}{Supervision et Metriques Systeme}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{figure}
+            \includegraphics[width=\textwidth]{7_dashboard_pfsense.png}
+            \caption{Vue globale des services et interfaces}
+        \end{figure}
+        \column{0.5\textwidth}
+        \begin{figure}
+            \includegraphics[width=\textwidth]{7.0_dashboard_pfsense.png}
+            \caption{Ressources : 11\% RAM, 15\% CPU}
+        \end{figure}
+    \end{columns}
+\end{frame}
+
+\section{Atelier 1 : Filtrage Protocolaire et Audit ICMP}
+
+% Slide 6 : Regles ICMP
+\begin{frame}{Implementation de la Politique de Blocage ICMP}
+    \begin{columns}
+        \column{0.45\textwidth}
+        \textbf{Regle de filtrage LAN :}
+        \begin{itemize}
+            \item \textbf{Action :} Block (Rejet silencieux).
+            \item \textbf{Protocole :} ICMP (Ping).
+            \item \textbf{Log :} Active pour tracabilite.
+            \item \textbf{Priorite :} Positionnee en 2e ligne (First Match) au-dessus de Default allow.
+        \end{itemize}
+        \column{0.55\textwidth}
+        \begin{figure}
+            \includegraphics[width=\textwidth]{10_regle_firewall_bloquer_ping.png}
+            \caption{Positionnement prioritaire de la regle}
+        \end{figure}
+    \end{columns}
+\end{frame}
+
+% Slide 7 : Preuves ICMP
+\begin{frame}{Validation du Blocage et Audit Forensique}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \textbf{1. Echec du ping (100\% Packet Loss) :}
+        \begin{figure}
+            \includegraphics[width=\textwidth]{11_ping_apres_blocage_echec.png}
+        \end{figure}
+        \column{0.5\textwidth}
+        \textbf{2. Tracabilite dans les logs pfSense :}
+        \begin{figure}
+            \includegraphics[width=\textwidth]{12_logs_firewall_blocage_icmp.png}
+        \end{figure}
+    \end{columns}
+\end{frame}
+
+\section{Atelier 2 : Blocage Applicatif (TikTok / WhatsApp)}
+
+% Slide 8 : Methodologie Sinkholing
+\begin{frame}{Neutralisation Applicative par DNS Sinkholing}
+    \begin{block}{Pourquoi l'empoisonnement DNS controle ?}
+        TikTok et WhatsApp utilisent les ports standards 80/443 (HTTPS). Couper ces ports paralyserait tout le Web. La solution consiste a forcer la resolution de leurs domaines vers 127.0.0.1.
+    \end{block}
+    \begin{figure}
+        \includegraphics[width=0.75\textwidth]{14_pfsense_dns_overrides_tiktok_whatsapp.png}
+        \caption{Configuration des Host Overrides dans Unbound DNS Resolver}
+    \end{figure}
+\end{frame}
+
+% Slide 9 : Preuves TikTok
+\begin{frame}{Preuve de Neutralisation des Services}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \textbf{1. Preuve technique (nslookup) :}
+        \begin{figure}
+            \includegraphics[width=\textwidth]{15_nslookup_tiktok_redirige_127_0_0_1.png}
+            \caption{Resolution forcee en 127.0.0.1}
+        \end{figure}
+        \column{0.5\textwidth}
+        \textbf{2. Preuve visuelle (Firefox) :}
+        \begin{figure}
+            \includegraphics[width=\textwidth]{16_tiktok_bloque_succes.png}
+            \caption{Acces a TikTok neutralise}
+        \end{figure}
+    \end{columns}
+\end{frame}
+
+\section{Conclusion}
+
+% Slide 10 : Conclusion
+\begin{frame}{Conclusion et Bilan du Projet}
+    \begin{itemize}
+        \item \textbf{Objectifs pleinement atteints :}
+        \begin{itemize}
+            \item Deploiement complet et raccordement de pfSense 2.7.2 sous VirtualBox.
+            \item Validation du routage NAT, du serveur DHCP et de la resolution DNS.
+            \item Maitrise de la politique de filtrage et de la table d'etats.
+            \item Audit forensique via l'analyse des journaux de rejets.
+            \item Blocage selectif et reussi des applications demandees (TikTok et WhatsApp).
+        \end{itemize}
+        \item \textbf{Competences acquises :} Securite perimetrique, administration systeme sous FreeBSD et Linux, diagnostic protocolaire.
+    \end{itemize}
+\end{frame}
+
+\end{document}
